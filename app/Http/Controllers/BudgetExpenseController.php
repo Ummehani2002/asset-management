@@ -126,6 +126,7 @@ class BudgetExpenseController extends Controller
             $validated = $request->validate([
                 'entity_budget_id' => 'required|exists:entity_budgets,id',
                 'cost_head' => 'nullable|string',
+                'apply_vat' => 'nullable|in:0,1',
                 'is_contracting' => 'nullable|in:0,1',
                 'line_items' => 'nullable|array|min:1',
                 'line_items.*.expense_amount' => 'required_with:line_items|numeric|min:0',
@@ -149,8 +150,9 @@ class BudgetExpenseController extends Controller
                 ]]);
             }
 
-            $isContracting = (bool) ($request->get('is_contracting', 0));
-            $vatPercent = $isContracting ? 15 : 5;
+            $applyVat = (bool) ($request->get('apply_vat', 0));
+            $isContracting = $applyVat && (bool) ($request->get('is_contracting', 0));
+            $vatPercent = !$applyVat ? 0 : ($isContracting ? 15 : 5);
 
             $lines = $rawLines->map(function ($line) use ($vatPercent) {
                 $unitAmountBeforeVat = (float) ($line['expense_amount'] ?? 0);
@@ -354,6 +356,7 @@ class BudgetExpenseController extends Controller
             'quantity' => 'required|integer|min:1',
             'expense_date' => 'required|string',
             'description' => 'nullable|string',
+            'apply_vat' => 'nullable|in:0,1',
             'is_contracting' => 'nullable|in:0,1'
         ]);
 
@@ -370,8 +373,9 @@ class BudgetExpenseController extends Controller
         if (!$parsedDate) {
             return response()->json(['success' => false, 'message' => 'Invalid expense date. Please use DD-MM-YYYY.'], 422);
         }
-        $isContracting = (bool) ($request->get('is_contracting', 0));
-        $vatPercent = $isContracting ? 15 : 5;
+        $applyVat = (bool) ($request->get('apply_vat', 0));
+        $isContracting = $applyVat && (bool) ($request->get('is_contracting', 0));
+        $vatPercent = !$applyVat ? 0 : ($isContracting ? 15 : 5);
         $vatAmount = round($amountBeforeVat * $vatPercent / 100, 2);
         $totalWithVat = $amountBeforeVat + $vatAmount;
 

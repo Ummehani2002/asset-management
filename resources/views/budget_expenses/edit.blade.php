@@ -64,10 +64,14 @@
 
         <input type="hidden" name="entity_budget_id" value="{{ $budget->id }}">
 
-        <div class="mb-3">
-            <label class="d-flex align-items-center gap-2">
-                <input type="checkbox" id="is_contracting" name="is_contracting" value="1" class="form-check-input" {{ ($expense->vat_percent ?? 5) == 15 ? 'checked' : '' }}>
-                <span>KSA company</span>
+        <div class="mb-3 d-flex flex-wrap gap-4">
+            <label class="d-flex align-items-center gap-2 mb-0">
+                <input type="checkbox" id="apply_vat" name="apply_vat" value="1" class="form-check-input" {{ (float) ($expense->vat_percent ?? 0) > 0 ? 'checked' : '' }}>
+                <span>Apply VAT</span>
+            </label>
+            <label class="d-flex align-items-center gap-2 mb-0" id="ksa_company_wrap" style="{{ (float) ($expense->vat_percent ?? 0) > 0 ? '' : 'display: none;' }}">
+                <input type="checkbox" id="is_contracting" name="is_contracting" value="1" class="form-check-input" {{ (float) ($expense->vat_percent ?? 0) == 15 ? 'checked' : '' }}>
+                <span>KSA company (15% VAT)</span>
             </label>
         </div>
 
@@ -121,7 +125,9 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const applyVatCheck = document.getElementById('apply_vat');
     const isContractingCheck = document.getElementById('is_contracting');
+    const ksaCompanyWrap = document.getElementById('ksa_company_wrap');
     const expenseAmount = document.getElementById('expense_amount');
     const quantityInput = document.getElementById('quantity');
     const vatPercentLabel = document.getElementById('vat_percent_label');
@@ -129,7 +135,18 @@ document.addEventListener('DOMContentLoaded', function() {
     const totalWithVatPreview = document.getElementById('total_with_vat_preview');
     const totalWithVatDisplay = document.getElementById('total_with_vat_display');
 
-    function getVatPercent() { return isContractingCheck.checked ? 15 : 5; }
+    function syncVatOptions() {
+        if (!applyVatCheck.checked) {
+            ksaCompanyWrap.style.display = 'none';
+            isContractingCheck.checked = false;
+            return;
+        }
+        ksaCompanyWrap.style.display = '';
+    }
+    function getVatPercent() {
+        if (!applyVatCheck.checked) return 0;
+        return isContractingCheck.checked ? 15 : 5;
+    }
     function updateVatPreview() {
         const amount = parseFloat(expenseAmount.value) || 0;
         const quantity = Math.max(parseInt(quantityInput.value || '1', 10) || 1, 1);
@@ -144,7 +161,12 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     expenseAmount.addEventListener('input', updateVatPreview);
     quantityInput.addEventListener('input', updateVatPreview);
+    applyVatCheck.addEventListener('change', function () {
+        syncVatOptions();
+        updateVatPreview();
+    });
     isContractingCheck.addEventListener('change', updateVatPreview);
+    syncVatOptions();
     updateVatPreview();
 
     // Prevent double submit: editing replaces the previous amount once

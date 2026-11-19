@@ -86,10 +86,14 @@
 
         <input type="hidden" id="entity_budget_id" name="entity_budget_id">
 
-        <div class="mb-3">
-            <label class="d-flex align-items-center gap-2">
+        <div class="mb-3 d-flex flex-wrap gap-4">
+            <label class="d-flex align-items-center gap-2 mb-0">
+                <input type="checkbox" id="apply_vat" name="apply_vat" value="1" class="form-check-input">
+                <span>Apply VAT</span>
+            </label>
+            <label class="d-flex align-items-center gap-2 mb-0" id="ksa_company_wrap" style="display: none;">
                 <input type="checkbox" id="is_contracting" name="is_contracting" value="1" class="form-check-input">
-                <span>KSA company</span>
+                <span>KSA company (15% VAT)</span>
             </label>
         </div>
 
@@ -208,7 +212,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const newExpenseEl = document.getElementById('new_expense');
     const tbody = document.querySelector('#expenses_table tbody');
     const form = document.getElementById('expenseForm');
+    const applyVatCheck = document.getElementById('apply_vat');
     const isContractingCheck = document.getElementById('is_contracting');
+    const ksaCompanyWrap = document.getElementById('ksa_company_wrap');
     const vatPercentLabel = document.getElementById('vat_percent_label');
     const vatAmountPreview = document.getElementById('vat_amount_preview');
     const totalWithVatPreview = document.getElementById('total_with_vat_preview');
@@ -342,7 +348,18 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    function getVatPercent() { return isContractingCheck.checked ? 15 : 5; }
+    function syncVatOptions() {
+        if (!applyVatCheck.checked) {
+            ksaCompanyWrap.style.display = 'none';
+            isContractingCheck.checked = false;
+            return;
+        }
+        ksaCompanyWrap.style.display = '';
+    }
+    function getVatPercent() {
+        if (!applyVatCheck.checked) return 0;
+        return isContractingCheck.checked ? 15 : 5;
+    }
 
     function getLineRows() {
         return Array.from(expenseLinesBody.querySelectorAll('.expense-line-row'));
@@ -470,8 +487,13 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
     updateViewHistoryLink();
+    applyVatCheck.addEventListener('change', function () {
+        syncVatOptions();
+        updateBalance();
+    });
     isContractingCheck.addEventListener('change', updateBalance);
     refreshLineIndexes();
+    syncVatOptions();
     updateVatPreview();
 
     // Let the form submit normally.
