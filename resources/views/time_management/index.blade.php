@@ -8,10 +8,19 @@
                 <h2><i class="bi bi-clock-history me-2"></i>Time Management</h2>
                 <p class="text-muted mb-0">Log your daily tasks and time spent.</p>
             </div>
-            <a href="{{ route('time.create') }}" class="btn btn-primary">
-                <i class="bi bi-plus-circle me-2"></i>New Work Log
-            </a>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <a href="{{ route('worklog.shortcut') }}" class="btn btn-outline-primary" target="_blank" rel="noopener">
+                    <i class="bi bi-phone me-2"></i>Phone Work Log
+                </a>
+                <a href="{{ route('time.create') }}" class="btn btn-primary">
+                    <i class="bi bi-plus-circle me-2"></i>New Work Log
+                </a>
+            </div>
         </div>
+        <p class="small text-muted mb-0 mt-2">
+            Open on phone:
+            <a href="{{ url('/worklog') }}" target="_blank" rel="noopener"><strong>{{ url('/worklog') }}</strong></a>
+        </p>
     </div>
 
     @if(session('success'))

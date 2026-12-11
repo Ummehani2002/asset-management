@@ -36,7 +36,7 @@
 
         <p class="text-muted small text-center mt-3 mb-0">
             Open on phone:<br>
-            <strong>{{ rtrim(config('app.url'), '/') }}/worklog</strong>
+            <a href="{{ url('/worklog') }}"><strong>{{ url('/worklog') }}</strong></a>
         </p>
     </div>
 </div>

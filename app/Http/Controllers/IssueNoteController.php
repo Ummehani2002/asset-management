@@ -167,17 +167,46 @@ class IssueNoteController extends Controller
                     ->withErrors(['error' => 'Database table not found. Please run migrations: php artisan migrate --force']);
             }
 
+            $isManualOldIssue = $request->input('return_source') === 'manual'
+                || $request->input('issue_note_id') === 'manual'
+                || ! $request->filled('issue_note_id');
+
             $validated = $request->validate([
-                'issue_note_id' => 'required|exists:issue_notes,id',
+                'issue_note_id' => $isManualOldIssue ? 'nullable' : 'required|exists:issue_notes,id',
                 'return_date' => 'required|date',
                 'data_backup' => 'nullable|string|max:255',
                 'returned_by_employee_id' => 'nullable|exists:employees,id',
                 'user_signature' => 'nullable|string',
                 'manager_signature' => 'nullable|string',
+                // Manual / issued-before-app fields
+                'employee_id' => $isManualOldIssue ? 'nullable|exists:employees,id' : 'nullable',
+                'department' => 'nullable|string|max:255',
+                'entity' => 'nullable|string|max:255',
+                'location' => 'nullable|string|max:255',
+                'system_code' => 'nullable|string|max:255',
+                'printer_code' => 'nullable|string|max:255',
+                'software_installed' => 'nullable|string',
+                'issued_date' => 'nullable|date',
+                'items' => 'nullable|array',
             ]);
 
-            // Get the original issue note
-            $issueNote = IssueNote::findOrFail($validated['issue_note_id']);
+            if ($isManualOldIssue) {
+                // Create a backdated issue note so old (pre-app) issues can be returned
+                $issueNote = IssueNote::create([
+                    'employee_id' => $validated['employee_id'] ?? null,
+                    'department' => $validated['department'] ?? null,
+                    'entity' => $validated['entity'] ?? null,
+                    'location' => $validated['location'] ?? null,
+                    'system_code' => $validated['system_code'] ?? null,
+                    'printer_code' => $validated['printer_code'] ?? null,
+                    'software_installed' => $validated['software_installed'] ?? null,
+                    'issued_date' => $validated['issued_date'] ?? null,
+                    'items' => $request->input('items', []),
+                    'note_type' => 'issue',
+                ]);
+            } else {
+                $issueNote = IssueNote::findOrFail($validated['issue_note_id']);
+            }
 
             // Create return note with same data as issue note
             $returnData = [
