@@ -54,22 +54,22 @@
 
         <div class="row">
             <div class="col-md-3">
-                <label>Employee Name</label>
+                <label>Employee <span id="employee_required_mark" class="text-danger d-none">*</span></label>
                 <div id="employee_name_readonly_wrap">
                     <input type="text" id="employee_name" class="form-control" readonly>
                 </div>
                 <div id="employee_id_manual_wrap" style="display: none;">
                     @if($employees->isEmpty())
                         <input type="hidden" name="employee_id" value="">
-                        <div class="form-control bg-light text-muted">No employees available</div>
+                        <div class="form-control bg-light text-muted">No employees in Employee Master. <a href="{{ route('employees.index') }}">Add employees</a> first.</div>
                     @else
-                        <select name="employee_id" id="employee_id" class="form-control employee-select" data-placeholder="Type to search...">
-                            <option value="">-- Select Employee --</option>
+                        <select name="employee_id" id="employee_id" class="form-control employee-select" data-placeholder="Search Employee Master...">
+                            <option value="">-- Select from Employee Master --</option>
                             @foreach ($employees as $emp)
                                 <option value="{{ $emp->id }}"
                                     data-department="{{ $emp->department_name ?? '' }}"
                                     data-entity="{{ $emp->entity_name ?? '' }}">
-                                    {{ $emp->name ?? $emp->entity_name }}
+                                    {{ $emp->employee_id ?? $emp->id }} - {{ $emp->name ?? $emp->entity_name }}
                                 </option>
                             @endforeach
                         </select>
@@ -95,8 +95,13 @@
 
         <div class="row mt-3">
             <div class="col-md-4">
-                <label>Serial Number (Asset)</label>
-                <input type="text" id="system_code" name="system_code" class="form-control" readonly>
+                <label>Serial Number (Asset) <span id="serial_required_mark" class="text-danger d-none">*</span></label>
+                <div class="position-relative">
+                    <input type="text" id="system_code" name="system_code" class="form-control" readonly
+                           placeholder="Type to search asset serial..." autocomplete="off">
+                    <div id="serial-dropdown" class="list-group position-absolute w-100 shadow" style="z-index: 1050; display: none; max-height: 200px; overflow-y: auto;"></div>
+                </div>
+                <small class="text-muted" id="serial_hint" style="display: none;">Select from Asset Master by typing serial number</small>
             </div>
 
             <div class="col-md-4">
@@ -200,14 +205,24 @@ document.addEventListener('DOMContentLoaded', function() {
             const el = document.getElementById(id);
             if (!el) return;
             el.readOnly = !manual;
-            if (manual && id === 'issued_date') {
-                el.type = 'date';
+            if (id === 'system_code') {
+                el.required = !!manual;
             }
         });
         employeeNameWrap.style.display = manual ? 'none' : '';
         employeeManualWrap.style.display = manual ? '' : 'none';
+        document.getElementById('employee_required_mark').classList.toggle('d-none', !manual);
+        document.getElementById('serial_required_mark').classList.toggle('d-none', !manual);
+        document.getElementById('serial_hint').style.display = manual ? '' : 'none';
+        if (employeeSelect) {
+            employeeSelect.required = !!manual;
+        }
         if (manual) {
             renderItems([], false);
+            // Location editable for old returns; dept/entity filled from Employee Master
+            document.getElementById('location').readOnly = false;
+            document.getElementById('department').readOnly = true;
+            document.getElementById('entity').readOnly = true;
         }
     }
 
@@ -275,14 +290,73 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    function fillEmployeeDetails(employeeId) {
+        if (!employeeId) {
+            document.getElementById('department').value = '';
+            document.getElementById('entity').value = '';
+            document.getElementById('location').value = '';
+            return;
+        }
+        fetch(`/employee/${employeeId}/details`)
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('department').value = data.department || data.department_name || '';
+                document.getElementById('entity').value = data.entity_name || data.entity || '';
+                document.getElementById('location').value = data.location || '';
+            })
+            .catch(function() {
+                const opt = employeeSelect && employeeSelect.options[employeeSelect.selectedIndex];
+                if (opt) {
+                    document.getElementById('department').value = opt.dataset.department || '';
+                    document.getElementById('entity').value = opt.dataset.entity || '';
+                }
+            });
+    }
+
     if (employeeSelect) {
         employeeSelect.addEventListener('change', function() {
-            const opt = this.options[this.selectedIndex];
-            if (!opt || !opt.value) return;
-            document.getElementById('department').value = opt.dataset.department || '';
-            document.getElementById('entity').value = opt.dataset.entity || '';
+            fillEmployeeDetails(this.value);
         });
     }
+
+    // Serial number autocomplete from Asset Master (manual mode)
+    const systemCodeInput = document.getElementById('system_code');
+    const serialDropdown = document.getElementById('serial-dropdown');
+    let serialFetchTimer;
+    systemCodeInput.addEventListener('input', function() {
+        if (returnSource.value !== 'manual') return;
+        const q = this.value.trim();
+        clearTimeout(serialFetchTimer);
+        serialDropdown.style.display = 'none';
+        serialDropdown.innerHTML = '';
+        if (q.length < 2) return;
+        serialFetchTimer = setTimeout(function() {
+            fetch('{{ url("assets/autocomplete-serial") }}?term=' + encodeURIComponent(q))
+                .then(function(res) { return res.json(); })
+                .then(function(arr) {
+                    serialDropdown.innerHTML = '';
+                    if (arr && arr.length) {
+                        arr.forEach(function(serial) {
+                            const a = document.createElement('a');
+                            a.href = '#';
+                            a.className = 'list-group-item list-group-item-action';
+                            a.textContent = serial;
+                            a.addEventListener('click', function(e) {
+                                e.preventDefault();
+                                systemCodeInput.value = serial;
+                                serialDropdown.style.display = 'none';
+                            });
+                            serialDropdown.appendChild(a);
+                        });
+                        serialDropdown.style.display = 'block';
+                    }
+                })
+                .catch(function() {});
+        }, 200);
+    });
+    systemCodeInput.addEventListener('blur', function() {
+        setTimeout(function() { serialDropdown.style.display = 'none'; }, 150);
+    });
 
     // Function to resize canvas for signature pad
     function resizeCanvas(canvas, container) {

@@ -147,11 +147,12 @@ class IssueNoteController extends Controller
 
     public function createReturn()
     {
-        $employees = Employee::all();
+        $employees = Employee::orderBy('name')->get();
         // Get all issue notes that don't have a return note yet
         $issueNotes = IssueNote::where('note_type', 'issue')
             ->whereDoesntHave('returnNotes')
             ->with('employee')
+            ->latest('issued_date')
             ->get();
         return view('issue-note.create-return', compact('employees', 'issueNotes'));
     }
@@ -178,12 +179,12 @@ class IssueNoteController extends Controller
                 'returned_by_employee_id' => 'nullable|exists:employees,id',
                 'user_signature' => 'nullable|string',
                 'manager_signature' => 'nullable|string',
-                // Manual / issued-before-app fields
-                'employee_id' => $isManualOldIssue ? 'nullable|exists:employees,id' : 'nullable',
+                // Manual / issued-before-app fields (from Employee Master + asset serial)
+                'employee_id' => $isManualOldIssue ? 'required|exists:employees,id' : 'nullable|exists:employees,id',
                 'department' => 'nullable|string|max:255',
                 'entity' => 'nullable|string|max:255',
                 'location' => 'nullable|string|max:255',
-                'system_code' => 'nullable|string|max:255',
+                'system_code' => $isManualOldIssue ? 'required|string|max:255' : 'nullable|string|max:255',
                 'printer_code' => 'nullable|string|max:255',
                 'software_installed' => 'nullable|string',
                 'issued_date' => 'nullable|date',
@@ -191,13 +192,17 @@ class IssueNoteController extends Controller
             ]);
 
             if ($isManualOldIssue) {
+                $employee = Employee::findOrFail($validated['employee_id']);
+                $department = $validated['department'] ?: ($employee->department_name ?? null);
+                $entity = $validated['entity'] ?: ($employee->entity_name ?? null);
+
                 // Create a backdated issue note so old (pre-app) issues can be returned
                 $issueNote = IssueNote::create([
-                    'employee_id' => $validated['employee_id'] ?? null,
-                    'department' => $validated['department'] ?? null,
-                    'entity' => $validated['entity'] ?? null,
+                    'employee_id' => $employee->id,
+                    'department' => $department,
+                    'entity' => $entity,
                     'location' => $validated['location'] ?? null,
-                    'system_code' => $validated['system_code'] ?? null,
+                    'system_code' => trim((string) $validated['system_code']),
                     'printer_code' => $validated['printer_code'] ?? null,
                     'software_installed' => $validated['software_installed'] ?? null,
                     'issued_date' => $validated['issued_date'] ?? null,
@@ -208,7 +213,7 @@ class IssueNoteController extends Controller
                 $issueNote = IssueNote::findOrFail($validated['issue_note_id']);
             }
 
-            // Create return note with same data as issue note
+            // Create return note with same data as issue note (employee + serial always stored)
             $returnData = [
                 'employee_id' => $issueNote->employee_id,
                 'department' => $issueNote->department,
@@ -219,7 +224,7 @@ class IssueNoteController extends Controller
                 'software_installed' => $issueNote->software_installed,
                 'issued_date' => $issueNote->issued_date,
                 'return_date' => $validated['return_date'],
-                'items' => $issueNote->items,
+                'items' => $issueNote->items ?? $request->input('items', []),
                 'data_backup' => $validated['data_backup'] ?? null,
                 'received_by_employee_name' => $issueNote->received_by_employee_name,
                 'received_by_employee_id' => $issueNote->received_by_employee_id,
