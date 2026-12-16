@@ -145,6 +145,61 @@ class IssueNoteController extends Controller
             ->with('saved_note_id', $issueNote->id);
     }
 
+    /**
+     * Add missing signatures to a final note. Nothing else on the note can change.
+     */
+    public function sign($id)
+    {
+        $issueNote = IssueNote::with('employee')->findOrFail($id);
+
+        if ($issueNote->is_draft) {
+            return redirect()->route('issue-note.edit', $issueNote->id);
+        }
+
+        $userSigBase64 = $issueNote->signatureBase64('user_signature');
+        $managerSigBase64 = $issueNote->signatureBase64('manager_signature');
+
+        if ($userSigBase64 && $managerSigBase64) {
+            return $this->alreadyFinal();
+        }
+
+        return view('issue-note.sign', compact('issueNote', 'userSigBase64', 'managerSigBase64'));
+    }
+
+    public function storeSignatures(Request $request, $id)
+    {
+        $issueNote = IssueNote::findOrFail($id);
+
+        if ($issueNote->is_draft) {
+            return redirect()->route('issue-note.edit', $issueNote->id);
+        }
+
+        $request->validate([
+            'user_signature' => self::SIGNATURE_RULE,
+            'manager_signature' => self::SIGNATURE_RULE,
+        ]);
+
+        // A signature that is already saved is never replaced
+        $added = [];
+        foreach (['user_signature', 'manager_signature'] as $field) {
+            if ($issueNote->signatureBase64($field)) {
+                $request->merge([$field => null]);
+            } elseif ($request->filled($field)) {
+                $added[] = $field;
+            }
+        }
+
+        if (!$added) {
+            throw ValidationException::withMessages(['signature' => 'Please add a signature before saving.']);
+        }
+
+        $this->saveIssueNote($issueNote, [], $request);
+        Log::info('Signatures added to final note. ID: ' . $issueNote->id, ['fields' => $added, 'user_id' => auth()->id()]);
+
+        return redirect()->route('issue-note.index', ['note_type' => $issueNote->note_type])
+            ->with('success', 'Signature saved. It will now show in the PDF.');
+    }
+
     private function alreadyFinal()
     {
         return redirect()->route('issue-note.index')
@@ -477,7 +532,7 @@ class IssueNoteController extends Controller
                     ->with('warning', 'Database tables not found. Please run migrations: php artisan migrate --force');
             }
 
-            $query = IssueNote::with('employee');
+            $query = IssueNote::with('employee')->withSignatureFlags();
 
             // Filter by note type
             if ($request->filled('note_type')) {

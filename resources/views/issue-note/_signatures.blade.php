@@ -1,5 +1,7 @@
         {{-- SIGNATURE PADS, shared by the issue and return note forms. Expects $formId and $isDraftEdit,
-            plus $userSigBase64 / $managerSigBase64 when a draft is reopened --}}
+            plus $userSigBase64 / $managerSigBase64 when a saved note is opened. With $signOnly, saved
+            signatures are locked and only the missing ones can be added --}}
+        @php $signOnly = $signOnly ?? false; @endphp
         <div class="row mt-4">
             {{-- USER SIGNATURE --}}
             <div class="col-md-6">
@@ -9,7 +11,9 @@
                         <div style="border:1px solid #ccc; height:200px; background: white;">
                             <img src="data:image/png;base64,{{ $userSigBase64 }}" alt="Saved User Signature" style="width:100%; height:100%; object-fit:contain;">
                         </div>
-                        <button type="button" id="user-resign" class="btn btn-outline-secondary mt-2">Sign Again</button>
+                        @unless($signOnly)
+                            <button type="button" id="user-resign" class="btn btn-outline-secondary mt-2">Sign Again</button>
+                        @endunless
                     </div>
                 @endif
                 <div id="user-pad-wrap" @if(!empty($userSigBase64)) style="display:none;" @endif>
@@ -29,7 +33,9 @@
                         <div style="border:1px solid #ccc; height:200px; background: white;">
                             <img src="data:image/png;base64,{{ $managerSigBase64 }}" alt="Saved IT Manager Signature" style="width:100%; height:100%; object-fit:contain;">
                         </div>
-                        <button type="button" id="manager-resign" class="btn btn-outline-secondary mt-2">Sign Again</button>
+                        @unless($signOnly)
+                            <button type="button" id="manager-resign" class="btn btn-outline-secondary mt-2">Sign Again</button>
+                        @endunless
                     </div>
                 @endif
                 <div id="manager-pad-wrap" @if(!empty($managerSigBase64)) style="display:none;" @endif>
@@ -140,6 +146,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Attach signatures on submit
     document.getElementById(@json($formId)).addEventListener("submit", function(e) {
+        @if($signOnly)
+        if (userPad.isEmpty() && managerPad.isEmpty()) {
+            alert('Please add a signature before saving.');
+            e.preventDefault();
+            return;
+        }
+        @else
         const isDraft = e.submitter && e.submitter.value === 'draft';
         const managerSigned = !managerPad.isEmpty() || document.getElementById('manager-saved');
         if (!isDraft && !managerSigned) {
@@ -154,6 +167,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             @endif
         }
+        @endif
         if (!userPad.isEmpty()) {
             document.getElementById('user_signature').value = userPad.toDataURL("image/png");
         }

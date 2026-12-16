@@ -326,6 +326,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/issue-note/store-return', [IssueNoteController::class, 'storeReturn'])->name('issue-note.store-return');
     Route::get('/issue-note/{id}/edit', [IssueNoteController::class, 'edit'])->whereNumber('id')->name('issue-note.edit');
     Route::put('/issue-note/{id}', [IssueNoteController::class, 'update'])->whereNumber('id')->name('issue-note.update');
+    Route::get('/issue-note/{id}/sign', [IssueNoteController::class, 'sign'])->whereNumber('id')->name('issue-note.sign');
+    Route::put('/issue-note/{id}/sign', [IssueNoteController::class, 'storeSignatures'])->whereNumber('id')->name('issue-note.store-signatures');
     Route::get('/issue-note/{id}/details', [IssueNoteController::class, 'getIssueNoteDetails'])->name('issue-note.details');
     Route::get('/issue-note/{id}/download-form', [IssueNoteController::class, 'downloadForm'])->name('issue-note.download-form');
     Route::get('/employee/{id}/details', [IssueNoteController::class, 'getEmployeeDetails'])->name('employee.details');

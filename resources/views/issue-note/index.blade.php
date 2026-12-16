@@ -138,6 +138,7 @@
                                 <th>#</th>
                                 <th>Type</th>
                                 <th>Employee</th>
+                                <th>Signature</th>
                                 <th>Department</th>
                                 <th>Entity</th>
                                 <th>Location</th>
@@ -166,6 +167,17 @@
                                         @endif
                                     </td>
                                     <td>{{ $note->employee->name ?? $note->employee->entity_name ?? 'N/A' }}</td>
+                                    <td>
+                                        @if($note->is_draft)
+                                            <a href="{{ route('issue-note.edit', $note->id) }}" class="btn btn-sm btn-primary text-nowrap">Open &amp; Sign</a>
+                                        @elseif($note->isMissingSignature())
+                                            <a href="{{ route('issue-note.sign', $note->id) }}" class="btn btn-sm btn-primary text-nowrap">
+                                                <i class="bi bi-pen me-1"></i>Add Signature
+                                            </a>
+                                        @else
+                                            Signed
+                                        @endif
+                                    </td>
                                     <td>{{ $note->department ?? 'N/A' }}</td>
                                     <td>{{ $note->entity ?? 'N/A' }}</td>
                                     <td>{{ $note->location ?? 'N/A' }}</td>

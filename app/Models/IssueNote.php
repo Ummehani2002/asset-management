@@ -65,6 +65,32 @@ class IssueNote extends Model
         return $path && is_file($path) ? base64_encode(file_get_contents($path)) : null;
     }
 
+    /**
+     * Adds flags for which signatures are stored, without loading the images.
+     */
+    public function scopeWithSignatureFlags($query)
+    {
+        return $query->withExists([
+            'signatureData as user_signature_stored' => fn ($q) => $q->whereNotNull('user_signature'),
+            'signatureData as manager_signature_stored' => fn ($q) => $q->whereNotNull('manager_signature'),
+        ]);
+    }
+
+    /**
+     * For lists loaded with withSignatureFlags().
+     */
+    public function isMissingSignature(): bool
+    {
+        foreach (['user_signature', 'manager_signature'] as $field) {
+            $onDisk = $this->$field && is_file(storage_path('app/public/' . $this->$field));
+            if (!$this->{$field . '_stored'} && !$onDisk) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function originalIssueNote()
     {
         return $this->belongsTo(IssueNote::class, 'issue_note_id');
