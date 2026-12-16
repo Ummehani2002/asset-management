@@ -25,7 +25,7 @@
         </div>
     @endif
 
-    <form action="{{ route('issue-note.store-return') }}" method="POST" autocomplete="off">
+    <form action="{{ route('issue-note.store-return') }}" method="POST" autocomplete="off" id="return-note-form">
         @csrf
         <input type="hidden" name="return_source" id="return_source" value="system">
 
@@ -158,36 +158,17 @@
             </div>
         </div>
 
-        {{-- SIGNATURE PAD --}}
-        <div class="row mt-4">
-            {{-- USER SIGNATURE --}}
-            <div class="col-md-6">
-                <label><strong>User Signature</strong></label>
-                <div id="user-signature-container" style="border:1px solid #ccccccd4; width:100%; height:200px; position: relative; background: white;">
-                    <canvas id="user-pad" style="width: 100%; height: 100%; display: block; touch-action: none;"></canvas>
-                </div>
-                <button type="button" id="user-clear" class="btn btn-secondary mt-2">Clear</button>
-                <input type="hidden" name="user_signature" id="user_signature">
-            </div>
+        @include('issue-note._signatures', ['formId' => 'return-note-form', 'isDraftEdit' => false])
 
-            {{-- MANAGER SIGNATURE --}}
-            <div class="col-md-6">
-                <label><strong>IT Manager Signature</strong></label>
-                <div id="manager-signature-container" style="border:1px solid #ccc; width:100%; height:200px; position: relative; background: white;">
-                    <canvas id="manager-pad" style="width: 100%; height: 100%; display: block; touch-action: none;"></canvas>
-                </div>
-                <button type="button" id="manager-clear" class="btn btn-secondary mt-2">Clear</button>
-                <input type="hidden" name="manager_signature" id="manager_signature">
-            </div>
-        </div>
-<button type="submit" class="btn btn-primary mt-3">Save Return Note</button>
+<button type="submit" name="action" value="final" class="btn btn-primary mt-3">Save Return Note</button>
+<button type="submit" name="action" value="draft" class="btn btn-warning mt-3 ms-2">
+    <i class="bi bi-hourglass-split me-2"></i>Save as Draft
+</button>
 <button type="button" class="btn btn-secondary mt-3 ms-2" onclick="resetForm(this)">
     <i class="bi bi-x-circle me-2"></i>Cancel
 </button>
+<div><small class="text-muted">IT Manager not available? Use "Save as Draft" and add the manager's signature later.</small></div>
 </form>
-
-{{-- Signature Pad JS --}}
-<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -358,79 +339,7 @@ document.addEventListener('DOMContentLoaded', function() {
         setTimeout(function() { serialDropdown.style.display = 'none'; }, 150);
     });
 
-    // Function to resize canvas for signature pad
-    function resizeCanvas(canvas, container) {
-        const rect = container.getBoundingClientRect();
-        const dpr = window.devicePixelRatio || 1;
-
-        canvas.width = rect.width * dpr;
-        canvas.height = rect.height * dpr;
-
-        const ctx = canvas.getContext('2d');
-        ctx.scale(dpr, dpr);
-
-        canvas.style.width = rect.width + 'px';
-        canvas.style.height = rect.height + 'px';
-    }
-
-    const userCanvas = document.getElementById('user-pad');
-    const userContainer = document.getElementById('user-signature-container');
-    const managerCanvas = document.getElementById('manager-pad');
-    const managerContainer = document.getElementById('manager-signature-container');
-
-    resizeCanvas(userCanvas, userContainer);
-    resizeCanvas(managerCanvas, managerContainer);
-
-    const userPad = new SignaturePad(userCanvas, {
-        backgroundColor: 'rgb(255, 255, 255)',
-        penColor: 'rgb(0, 0, 0)',
-        minWidth: 1,
-        maxWidth: 3,
-    });
-
-    const managerPad = new SignaturePad(managerCanvas, {
-        backgroundColor: 'rgb(255, 255, 255)',
-        penColor: 'rgb(0, 0, 0)',
-        minWidth: 1,
-        maxWidth: 3,
-    });
-
-    document.getElementById('user-clear').addEventListener('click', () => {
-        userPad.clear();
-    });
-
-    document.getElementById('manager-clear').addEventListener('click', () => {
-        managerPad.clear();
-    });
-
-    let resizeTimeout;
-    window.addEventListener('resize', function() {
-        clearTimeout(resizeTimeout);
-        resizeTimeout = setTimeout(function() {
-            const userData = userPad.toData();
-            const managerData = managerPad.toData();
-
-            resizeCanvas(userCanvas, userContainer);
-            resizeCanvas(managerCanvas, managerContainer);
-
-            userPad.clear();
-            managerPad.clear();
-            if (userData && userData.length > 0) {
-                userPad.fromData(userData);
-            }
-            if (managerData && managerData.length > 0) {
-                managerPad.fromData(managerData);
-            }
-        }, 250);
-    });
-
-    document.querySelector("form").addEventListener("submit", function(e) {
-        if (!userPad.isEmpty()) {
-            document.getElementById('user_signature').value = userPad.toDataURL("image/png");
-        }
-        if (!managerPad.isEmpty()) {
-            document.getElementById('manager_signature').value = managerPad.toDataURL("image/png");
-        }
+    document.getElementById("return-note-form").addEventListener("submit", function(e) {
         // Don't send issue_note_id=manual to exists:rule path — controller handles via return_source
         if (issueNoteSelect.value === 'manual') {
             issueNoteSelect.removeAttribute('required');

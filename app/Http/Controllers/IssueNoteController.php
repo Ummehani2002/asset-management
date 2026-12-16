@@ -5,12 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Employee;
 use App\Models\IssueNote;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class IssueNoteController extends Controller
 {
+    private const SIGNATURE_RULE = ['nullable', 'string', 'starts_with:data:image/png;base64,'];
+
     public function create()
     {
         try {
@@ -46,53 +51,14 @@ class IssueNoteController extends Controller
                     ->withErrors(['error' => 'Database table not found. Please run migrations: php artisan migrate --force']);
             }
 
-            $validated = $request->validate([
-                'employee_id' => 'nullable|exists:employees,id',
-                'department' => 'nullable|string|max:255',
-                'entity' => 'nullable|string|max:255',
-                'location' => 'nullable|string|max:255',
-                'system_code' => 'nullable|string|max:255',
-                'printer_code' => 'nullable|string|max:255',
-                'issued_date' => 'nullable|date',
-                'software_installed' => 'nullable|string',
-                'items' => 'nullable|array',
-                'received_by_employee_id' => 'nullable|exists:employees,id',
-                'received_by_user_signature' => 'nullable|string',
-                'user_signature' => 'nullable|string',
-                'manager_signature' => 'nullable|string',
-            ]);
-
-            $validated['items'] = $request->input('items', []);
+            $isDraft = $request->input('action') === 'draft';
+            $validated = $this->validateIssueNote($request);
             $validated['note_type'] = 'issue';
-            
-            // SAVE SIGNATURE FUNCTION
-            try {
-                $validated['user_signature'] = $this->saveSignature($request->user_signature);
-                $validated['manager_signature'] = $this->saveSignature($request->manager_signature);
-                $validated['received_by_user_signature'] = $this->saveSignature($request->received_by_user_signature);
-            } catch (\Exception $e) {
-                Log::warning('Error saving signatures: ' . $e->getMessage());
-            }
-            
-            // Save employee_id if provided
-            if ($request->employee_id) {
-                $validated['employee_id'] = $request->employee_id;
-            }
+            $validated['is_draft'] = $isDraft;
 
-            if (!empty($validated['received_by_employee_id'])) {
-                $receivedBy = Employee::find($validated['received_by_employee_id']);
-                if ($receivedBy) {
-                    $empCode = $receivedBy->employee_id ?: $receivedBy->id;
-                    $empName = $receivedBy->name ?: $receivedBy->entity_name;
-                    $validated['received_by_employee_name'] = trim($empCode . ' - ' . $empName, ' -');
-                }
-            }
-            
-            Log::info('Creating issue note with data:', array_merge($validated, ['items' => $validated['items'] ?? []]));
-            
-            $issueNote = IssueNote::create($validated);
-            
-            Log::info('Issue note created successfully. ID: ' . $issueNote->id);
+            $issueNote = $this->saveIssueNote(new IssueNote(), $validated, $request);
+
+            Log::info('Issue note created successfully. ID: ' . $issueNote->id . ($isDraft ? ' (draft)' : ''));
             
             // Verify the note was actually saved
             $savedNote = IssueNote::find($issueNote->id);
@@ -102,6 +68,11 @@ class IssueNoteController extends Controller
                     ->back()
                     ->withInput()
                     ->withErrors(['error' => 'Failed to save issue note. Please try again.']);
+            }
+
+            if ($isDraft) {
+                return redirect()->route('issue-note.index')
+                    ->with('success', 'Draft saved. Open it from "Drafts waiting for signature" when the IT Manager is available.');
             }
 
             return redirect()->route('issue-note.create')
@@ -122,6 +93,139 @@ class IssueNoteController extends Controller
                 ->withInput()
                 ->withErrors(['error' => 'An error occurred while saving the issue note. Please try again.']);
         }
+    }
+
+    /**
+     * Reopen a draft issue or return note, e.g. to add the IT Manager signature.
+     */
+    public function edit($id)
+    {
+        $issueNote = IssueNote::findOrFail($id);
+
+        if (!$issueNote->is_draft) {
+            return $this->alreadyFinal();
+        }
+
+        $employees = Employee::all();
+        $userSigBase64 = $issueNote->signatureBase64('user_signature');
+        $managerSigBase64 = $issueNote->signatureBase64('manager_signature');
+
+        $view = $issueNote->note_type === 'return' ? 'issue-note.edit-return' : 'issue-note.create';
+
+        return view($view, compact('employees', 'issueNote', 'userSigBase64', 'managerSigBase64'));
+    }
+
+    public function update(Request $request, $id)
+    {
+        $issueNote = IssueNote::findOrFail($id);
+
+        if (!$issueNote->is_draft) {
+            return $this->alreadyFinal();
+        }
+
+        $isDraft = $request->input('action') === 'draft';
+        $isReturn = $issueNote->note_type === 'return';
+        $validated = $isReturn ? $this->validateReturnDraft($request) : $this->validateIssueNote($request);
+
+        if (!$isDraft && !$request->filled('manager_signature') && !$issueNote->signatureBase64('manager_signature')) {
+            throw ValidationException::withMessages([
+                'manager_signature' => 'The IT Manager must sign before the final save. Use "Save as Draft" to finish later.',
+            ]);
+        }
+
+        $validated['is_draft'] = $isDraft;
+        $this->saveIssueNote($issueNote, $validated, $request);
+
+        if ($isDraft) {
+            return redirect()->route('issue-note.index')->with('success', 'Draft updated.');
+        }
+
+        return redirect()->route($isReturn ? 'issue-note.create-return' : 'issue-note.create')
+            ->with('success', ($isReturn ? 'Return' : 'Issue') . ' note saved successfully!')
+            ->with('saved_note_id', $issueNote->id);
+    }
+
+    private function alreadyFinal()
+    {
+        return redirect()->route('issue-note.index')
+            ->with('error', 'This note is already final and can no longer be changed.');
+    }
+
+    private function validateIssueNote(Request $request): array
+    {
+        $validated = $request->validate([
+            'employee_id' => 'nullable|exists:employees,id',
+            'department' => 'nullable|string|max:255',
+            'entity' => 'nullable|string|max:255',
+            'location' => 'nullable|string|max:255',
+            'system_code' => 'nullable|string|max:255',
+            'printer_code' => 'nullable|string|max:255',
+            'issued_date' => 'nullable|date',
+            'software_installed' => 'nullable|string',
+            'items' => 'nullable|array',
+            'received_by_employee_id' => 'nullable|exists:employees,id',
+            'user_signature' => self::SIGNATURE_RULE,
+            'manager_signature' => self::SIGNATURE_RULE,
+        ]);
+
+        // Signatures are handled in saveIssueNote(), where a blank one keeps the saved one
+        unset($validated['user_signature'], $validated['manager_signature']);
+
+        $validated['items'] = $request->input('items', []);
+        $validated['received_by_employee_name'] = $this->employeeLabel($validated['received_by_employee_id'] ?? null);
+
+        return $validated;
+    }
+
+    /**
+     * Only these fields of a return draft can change; the rest is copied from its issue note.
+     */
+    private function validateReturnDraft(Request $request): array
+    {
+        $validated = $request->validate([
+            'return_date' => 'required|date',
+            'data_backup' => 'nullable|string|max:255',
+            'returned_by_employee_id' => 'nullable|exists:employees,id',
+            'user_signature' => self::SIGNATURE_RULE,
+            'manager_signature' => self::SIGNATURE_RULE,
+        ]);
+
+        unset($validated['user_signature'], $validated['manager_signature']);
+
+        $validated['returned_by_employee_name'] = $this->employeeLabel($validated['returned_by_employee_id'] ?? null);
+
+        return $validated;
+    }
+
+    private function employeeLabel($employeeId): ?string
+    {
+        $employee = $employeeId ? Employee::find($employeeId) : null;
+        if (!$employee) {
+            return null;
+        }
+
+        return trim(($employee->employee_id ?: $employee->id) . ' - ' . ($employee->name ?: $employee->entity_name), ' -');
+    }
+
+    private function saveIssueNote(IssueNote $issueNote, array $data, Request $request): IssueNote
+    {
+        $signatures = [];
+        foreach (['user_signature', 'manager_signature'] as $field) {
+            if ($request->filled($field)) {
+                $signatures[$field] = substr($request->input($field), strlen('data:image/png;base64,'));
+                $data[$field] = $this->saveSignature($request->input($field));
+            }
+        }
+
+        return DB::transaction(function () use ($issueNote, $data, $signatures) {
+            $issueNote->fill($data)->save();
+
+            if ($signatures) {
+                $issueNote->signatureData()->updateOrCreate([], $signatures);
+            }
+
+            return $issueNote;
+        });
     }
 
     private function saveSignature($signature)
@@ -150,6 +254,7 @@ class IssueNoteController extends Controller
         $employees = Employee::orderBy('name')->get();
         // Get all issue notes that don't have a return note yet
         $issueNotes = IssueNote::where('note_type', 'issue')
+            ->where('is_draft', false)
             ->whereDoesntHave('returnNotes')
             ->with('employee')
             ->latest('issued_date')
@@ -173,12 +278,12 @@ class IssueNoteController extends Controller
                 || ! $request->filled('issue_note_id');
 
             $validated = $request->validate([
-                'issue_note_id' => $isManualOldIssue ? 'nullable' : 'required|exists:issue_notes,id',
+                'issue_note_id' => $isManualOldIssue ? 'nullable' : ['required', Rule::exists('issue_notes', 'id')->where('is_draft', 0)],
                 'return_date' => 'required|date',
                 'data_backup' => 'nullable|string|max:255',
                 'returned_by_employee_id' => 'nullable|exists:employees,id',
-                'user_signature' => 'nullable|string',
-                'manager_signature' => 'nullable|string',
+                'user_signature' => self::SIGNATURE_RULE,
+                'manager_signature' => self::SIGNATURE_RULE,
                 // Manual / issued-before-app fields (from Employee Master + asset serial)
                 'employee_id' => $isManualOldIssue ? 'required|exists:employees,id' : 'nullable|exists:employees,id',
                 'department' => 'nullable|string|max:255',
@@ -234,28 +339,13 @@ class IssueNoteController extends Controller
                 'issue_note_id' => $issueNote->id,
             ];
 
-            if (!empty($validated['returned_by_employee_id'])) {
-                $returnedBy = Employee::find($validated['returned_by_employee_id']);
-                if ($returnedBy) {
-                    $empCode = $returnedBy->employee_id ?: $returnedBy->id;
-                    $empName = $returnedBy->name ?: $returnedBy->entity_name;
-                    $returnData['returned_by_employee_name'] = trim($empCode . ' - ' . $empName, ' -');
-                }
-            }
+            $isDraft = $request->input('action') === 'draft';
+            $returnData['is_draft'] = $isDraft;
+            $returnData['returned_by_employee_name'] = $this->employeeLabel($validated['returned_by_employee_id'] ?? null);
 
-            // SAVE SIGNATURE FUNCTION
-            try {
-                $returnData['user_signature'] = $this->saveSignature($request->user_signature);
-                $returnData['manager_signature'] = $this->saveSignature($request->manager_signature);
-            } catch (\Exception $e) {
-                Log::warning('Error saving signatures: ' . $e->getMessage());
-            }
+            $returnNote = $this->saveIssueNote(new IssueNote(), $returnData, $request);
 
-            Log::info('Creating return note with data:', $returnData);
-            
-            $returnNote = IssueNote::create($returnData);
-            
-            Log::info('Return note created successfully. ID: ' . $returnNote->id);
+            Log::info('Return note created successfully. ID: ' . $returnNote->id . ($isDraft ? ' (draft)' : ''));
             
             // Verify the note was actually saved
             $savedNote = IssueNote::find($returnNote->id);
@@ -265,6 +355,11 @@ class IssueNoteController extends Controller
                     ->back()
                     ->withInput()
                     ->withErrors(['error' => 'Failed to save return note. Please try again.']);
+            }
+
+            if ($isDraft) {
+                return redirect()->route('issue-note.index')
+                    ->with('success', 'Draft saved. Open it from "Drafts waiting for signature" when the IT Manager is available.');
             }
 
             return redirect()->route('issue-note.create-return')
@@ -407,7 +502,9 @@ class IssueNoteController extends Controller
 
             $issueNotes = $query->orderBy('created_at', 'desc')->get();
             
-            return view('issue-note.index', compact('issueNotes'));
+            $drafts = IssueNote::with('employee')->where('is_draft', true)->latest()->get();
+
+            return view('issue-note.index', compact('issueNotes', 'drafts'));
         } catch (\Exception $e) {
             Log::error('IssueNote index error: ' . $e->getMessage());
             $issueNotes = collect([]);
@@ -454,6 +551,8 @@ class IssueNoteController extends Controller
 
     private function exportPdf($issueNotes, $noteType)
     {
+        $issueNotes->load('signatureData');
+
         $pdf = \PDF::loadView('issue-note.export-pdf', compact('issueNotes', 'noteType'))
             ->setPaper('a4', 'portrait');
         return $pdf->download('issue-notes-' . ($noteType !== 'all' ? $noteType : 'all') . '-' . date('Y-m-d') . '.pdf');
@@ -484,7 +583,7 @@ class IssueNoteController extends Controller
                 
                 fputcsv($file, [
                     $index + 1,
-                    ucfirst($note->note_type ?? 'N/A'),
+                    ucfirst($note->note_type ?? 'N/A') . ($note->is_draft ? ' (Draft)' : ''),
                     $note->employee->name ?? $note->employee->entity_name ?? 'N/A',
                     $note->department ?? 'N/A',
                     $note->entity ?? 'N/A',
@@ -511,24 +610,10 @@ class IssueNoteController extends Controller
     {
         $issueNote = IssueNote::with('employee')->findOrFail($id);
         // Embed signatures as base64 (DomPDF needs no whitespace in data URI)
-        $userSigBase64 = null;
-        $managerSigBase64 = null;
         $receivedBySigBase64 = null;
         $returnedBySigBase64 = null;
-        if ($issueNote->user_signature) {
-            $p = storage_path('app/public/' . $issueNote->user_signature);
-            if (file_exists($p)) {
-                $raw = base64_encode(file_get_contents($p));
-                $userSigBase64 = preg_replace('/\s+/', '', $raw);
-            }
-        }
-        if ($issueNote->manager_signature) {
-            $p = storage_path('app/public/' . $issueNote->manager_signature);
-            if (file_exists($p)) {
-                $raw = base64_encode(file_get_contents($p));
-                $managerSigBase64 = preg_replace('/\s+/', '', $raw);
-            }
-        }
+        $userSigBase64 = $issueNote->signatureBase64('user_signature');
+        $managerSigBase64 = $issueNote->signatureBase64('manager_signature');
         if ($issueNote->received_by_user_signature) {
             $p = storage_path('app/public/' . $issueNote->received_by_user_signature);
             if (file_exists($p)) {

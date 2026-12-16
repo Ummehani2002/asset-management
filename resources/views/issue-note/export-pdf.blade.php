@@ -8,6 +8,7 @@
         .note th, .note td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; vertical-align: top; word-wrap: break-word; }
         .note th { width: 30%; background-color: #f2f2f2; color: #1F2A44; }
         .note td.note-title { background-color: #1F2A44; color: white; font-weight: bold; }
+        .signature { height: 60px; }
         h2 { color: #333; }
         .badge { padding: 4px 8px; border-radius: 4px; font-size: 10px; }
         .badge-issue { background-color: #0d6efd; color: white; }
@@ -29,6 +30,9 @@
                         <span class="badge badge-return">Return</span>
                     @else
                         <span class="badge badge-issue">Issue</span>
+                    @endif
+                    @if($note->is_draft)
+                        (Draft)
                     @endif
                 </td>
             </tr>
@@ -90,6 +94,19 @@
                 <th>Data Backup</th>
                 <td>{{ $note->data_backup ?? 'N/A' }}</td>
             </tr>
+            @foreach(['user_signature' => 'User Signature', 'manager_signature' => 'IT Manager Signature'] as $field => $label)
+                @php $signature = $note->signatureBase64($field); @endphp
+                <tr>
+                    <th>{{ $label }}</th>
+                    <td>
+                        @if($signature)
+                            <img src="data:image/png;base64,{{ $signature }}" class="signature" alt="{{ $label }}">
+                        @else
+                            Not signed
+                        @endif
+                    </td>
+                </tr>
+            @endforeach
         </table>
     @endforeach
     <p style="margin-top: 25px; padding-top: 15px; border-top: 1px solid #ddd; font-size: 11px; color: #666; text-align: center;">

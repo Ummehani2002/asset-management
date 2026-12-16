@@ -27,6 +27,56 @@
         </div>
     @endif
 
+    @if(session('error'))
+        <div class="alert alert-danger">{{ session('error') }}</div>
+    @endif
+
+    @if(isset($drafts) && $drafts->isNotEmpty())
+        <div class="master-table-card mb-4">
+            <div class="card-header">
+                <h5 style="color: white; margin: 0;">
+                    <i class="bi bi-hourglass-split me-2"></i>Drafts waiting for signature ({{ $drafts->count() }})
+                </h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th>Employee</th>
+                                <th>Serial Number</th>
+                                <th>Issued Date</th>
+                                <th>User Signature</th>
+                                <th>Manager Signature</th>
+                                <th>Saved On</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($drafts as $draft)
+                                <tr>
+                                    <td>{{ ucfirst($draft->note_type) }}</td>
+                                    <td>{{ $draft->employee->name ?? $draft->employee->entity_name ?? 'N/A' }}</td>
+                                    <td>{{ $draft->system_code ?? 'N/A' }}</td>
+                                    <td>{{ $draft->issued_date ? $draft->issued_date->format('Y-m-d') : 'N/A' }}</td>
+                                    <td>{{ $draft->user_signature ? 'Signed' : 'Pending' }}</td>
+                                    <td>{{ $draft->manager_signature ? 'Signed' : 'Pending' }}</td>
+                                    <td>{{ $draft->created_at?->format('Y-m-d H:i') }}</td>
+                                    <td>
+                                        <a href="{{ route('issue-note.edit', $draft->id) }}" class="btn btn-sm btn-primary">
+                                            <i class="bi bi-pen me-1"></i>Open &amp; Sign
+                                        </a>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <!-- Search and Filter Form -->
     <div class="master-form-card mb-4">
         <h5 class="mb-3"><i class="bi bi-search me-2"></i>Search & Filter</h5>
@@ -110,6 +160,9 @@
                                             <span class="badge bg-success">Return</span>
                                         @else
                                             <span class="badge bg-primary">Issue</span>
+                                        @endif
+                                        @if($note->is_draft)
+                                            <span class="badge bg-warning text-dark">Draft</span>
                                         @endif
                                     </td>
                                     <td>{{ $note->employee->name ?? $note->employee->entity_name ?? 'N/A' }}</td>

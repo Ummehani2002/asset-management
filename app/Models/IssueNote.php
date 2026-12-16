@@ -30,6 +30,7 @@ class IssueNote extends Model
     'returned_by_employee_id',
     'returned_by_user_signature',
     'data_backup',
+    'is_draft',
     'issue_note_id', // Reference to original issue note
 ];
 
@@ -37,11 +38,31 @@ class IssueNote extends Model
         'items' => 'array',
         'issued_date' => 'date',
         'return_date' => 'date',
+        'is_draft' => 'boolean',
     ];
 
     public function employee()
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    public function signatureData()
+    {
+        return $this->hasOne(IssueNoteSignature::class);
+    }
+
+    /**
+     * Base64 PNG of a signature ('user_signature' or 'manager_signature'), or null if not signed.
+     */
+    public function signatureBase64(string $field): ?string
+    {
+        if ($this->signatureData?->$field) {
+            return $this->signatureData->$field;
+        }
+
+        $path = $this->$field ? storage_path('app/public/' . $this->$field) : null;
+
+        return $path && is_file($path) ? base64_encode(file_get_contents($path)) : null;
     }
 
     public function originalIssueNote()

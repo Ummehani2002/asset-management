@@ -9,12 +9,12 @@
         th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
         th { background-color: #1F2A44; color: white; }
         .signature { width: 200px; height: 100px; border: 1px solid #ddd; margin: 10px 0; display: block; }
-        .signature-block { margin-top: 20px; }
+        .signature-block { display: inline-block; width: 48%; margin-top: 10px; vertical-align: top; page-break-inside: avoid; }
         .footer-note { margin-top: 30px; padding-top: 15px; border-top: 1px solid #999; font-size: 12px; color: #333; text-align: center; font-weight: 500; }
     </style>
 </head>
 <body>
-    <h2>{{ $issueNote->note_type === 'return' ? 'System Return Note' : 'System Issue Note' }}</h2>
+    <h2>{{ $issueNote->note_type === 'return' ? 'System Return Note' : 'System Issue Note' }}{{ $issueNote->is_draft ? ' (DRAFT)' : '' }}</h2>
     
     <table>
         <tr>
