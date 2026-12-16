@@ -172,7 +172,7 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const allItems = ['CD Drive', 'DVD RW', 'Keyboard/Mouse', 'Mouse', 'Modem/Adapters', 'FDD', 'Printer', 'Power Cables', 'Scanner', 'Driver Softwares', 'Others'];
+    const allItems = ['CD Drive', 'DVD RW', 'Keyboard/Mouse', 'Mouse', 'Monitor', 'Modem/Adapters', 'FDD', 'Printer', 'Power Cables', 'Scanner', 'Driver Softwares', 'Others'];
     const issueNoteSelect = document.getElementById('issue_note_id');
     const returnSource = document.getElementById('return_source');
     const employeeNameWrap = document.getElementById('employee_name_readonly_wrap');
