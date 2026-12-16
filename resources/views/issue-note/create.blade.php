@@ -118,6 +118,7 @@
             <label><input type="checkbox" name="items[]" value="CD Drive" @checked(in_array('CD Drive', $checkedItems))> CD Drive</label>
             <label><input type="checkbox" name="items[]" value="DVD RW" @checked(in_array('DVD RW', $checkedItems))> DVD RW</label>
             <label><input type="checkbox" name="items[]" value="Keyboard/Mouse" @checked(in_array('Keyboard/Mouse', $checkedItems))> Keyboard / Mouse</label>
+            <label><input type="checkbox" name="items[]" value="Mouse" @checked(in_array('Mouse', $checkedItems))> Mouse Only</label>
             <label><input type="checkbox" name="items[]" value="Modem/Adapters" @checked(in_array('Modem/Adapters', $checkedItems))> Modem/Adapters</label>
             <label><input type="checkbox" name="items[]" value="FDD" @checked(in_array('FDD', $checkedItems))> FDD</label>
             <label><input type="checkbox" name="items[]" value="Printer" @checked(in_array('Printer', $checkedItems))> Printer</label>
