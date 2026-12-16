@@ -454,7 +454,8 @@ class IssueNoteController extends Controller
 
     private function exportPdf($issueNotes, $noteType)
     {
-        $pdf = \PDF::loadView('issue-note.export-pdf', compact('issueNotes', 'noteType'));
+        $pdf = \PDF::loadView('issue-note.export-pdf', compact('issueNotes', 'noteType'))
+            ->setPaper('a4', 'portrait');
         return $pdf->download('issue-notes-' . ($noteType !== 'all' ? $noteType : 'all') . '-' . date('Y-m-d') . '.pdf');
     }
 
